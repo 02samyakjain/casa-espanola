@@ -1,0 +1,52 @@
+{
+  "name": "casa-espanola",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint",
+    "test:db": "bash tests/db/run.sh",
+    "test:unit": "node --import tsx --test tests/unit/*.test.ts",
+    "test:security": "node --import tsx --test tests/security/*.test.ts",
+    "test": "npm run test:unit && npm run test:security",
+    "perf": "bash tests/perf/run.sh",
+    "seed:demo": "node --env-file=.env.local --import tsx scripts/seed-demo.ts",
+    "seed:demo:clean": "node --env-file=.env.local --import tsx scripts/seed-demo.ts clean",
+    "check:secrets": "bash scripts/check-bundle-secrets.sh",
+    "test:all": "npm run typecheck && npm test && npm run test:db"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.1.0",
+    "@supabase/ssr": "^0.5.2",
+    "@supabase/supabase-js": "^2.45.0",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.454.0",
+    "next": "^15.1.0",
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^2.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.14",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.0"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.34"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+-- Realistic volume for a large academy: 2,000 students, 60 batches, 30 teachers, ~100k attendance rows, ~30k submissions,
+-- 2,000 invoices, 50k notifications, 5,000 leads. Run on a SCRATCH database after the migrations. Triggers are off for speed.
+set session_replication_role = replica;
+create temp table u_student as select gen_random_uuid() uid, gen_random_uuid() sid, g n from generate_series(1,2000) g;
+create temp table u_teacher as select gen_random_uuid() uid, gen_random_uuid() tid, g n from generate_series(1,30) g;
+create temp table u_parent  as select gen_random_uuid() uid, gen_random_uuid() pid, g n from generate_series(1,800) g;
+create temp table u_admin   as select gen_random_uuid() uid, g n from generate_series(1,2) g;
+insert into auth.users(id,email) select uid,'s'||n||'@perf.test' from u_student union all select uid,'t'||n||'@perf.test' from u_teacher union all select uid,'p'||n||'@perf.test' from u_parent union all select uid,'a'||n||'@perf.test' from u_admin;
+insert into profiles(id,full_name,email,phone) select uid,'Student '||n,'s'||n||'@perf.test','+91 9'||lpad(n::text,9,'0') from u_student union all select uid,'Teacher '||n,'t'||n||'@perf.test',null from u_teacher union all select uid,'Parent '||n,'p'||n||'@perf.test',null from u_parent union all select uid,'Admin '||n,'a'||n||'@perf.test',null from u_admin;
+insert into user_roles(user_id,role) select uid,'student'::app_role from u_student union all select uid,'teacher' from u_teacher union all select uid,'parent' from u_parent union all select uid,'admin' from u_admin;
+insert into students(id,profile_id) select sid,uid from u_student; insert into teachers(id,profile_id) select tid,uid from u_teacher; insert into parents(id,profile_id) select pid,uid from u_parent;
+insert into parent_students(parent_id,student_id) select p.pid, s.sid from u_parent p join u_student s on s.n in (p.n, p.n+800) where s.n <= 2000;
+insert into courses(id,slug,name,level,duration_weeks,fee_amount) select gen_random_uuid(),'perf-'||l,'Perf '||l,l::course_level,12,12000 from unnest(array['A1','A2','B1','B2']) l;
+create temp table b as select gen_random_uuid() id, g n from generate_series(1,60) g;
+insert into batches(id,name,course_id,teacher_id,start_date,status) select b.id,'Batch '||b.n,(select id from courses where slug like 'perf-%' order by slug offset (b.n%4) limit 1),(select tid from u_teacher where n=((b.n-1)%30)+1),current_date-90,'active' from b;
+insert into batch_students(batch_id,student_id) select (select id from b where n=(s.n%60)+1), s.sid from u_student s;
+insert into class_sessions(batch_id,starts_at,ends_at,mode,meeting_url) select b.id, now()-interval '80 days'+ (j||' days')::interval, now()-interval '80 days'+ (j||' days')::interval+interval '1 hour','online','https://meet.example/x' from b, generate_series(0,49) j;
+insert into attendance(session_id,student_id,status) select cs.id, bs.student_id, (case when random()<0.85 then 'present' when random()<0.5 then 'late' else 'absent' end)::attendance_status from class_sessions cs join batch_students bs on bs.batch_id=cs.batch_id where cs.starts_at < now();
+insert into assignments(batch_id,title,due_at,max_marks) select b.id,'HW '||j, now()-interval '60 days'+(j*3||' days')::interval, 10 from b, generate_series(1,20) j;
+insert into submissions(assignment_id,student_id,status,marks,submitted_at) select a.id, bs.student_id, 'graded', (random()*10)::numeric(5,2), a.due_at from assignments a join batch_students bs on bs.batch_id=a.batch_id where random()<0.8;
+insert into student_invoices(id,invoice_no,student_id,total_amount,amount_paid,due_date,status) select gen_random_uuid(),'PINV-'||n,sid,12000,8000,current_date+10,'partially_paid' from u_student;
+insert into invoice_items(invoice_id,description,amount,due_date) select i.id,'Installment '||k,4000,current_date-30+(k*30) from student_invoices i, generate_series(1,3) k where i.invoice_no like 'PINV-%';
+insert into payments(invoice_id,student_id,method,amount,state,recorded_by,verified_by,verified_at) select i.id,i.student_id,'cash'::payment_method,4000,'verified'::payment_state,(select uid from u_admin where n=1),(select uid from u_admin where n=2),now()-interval '20 days' from student_invoices i where i.invoice_no like 'PINV-%' union all select i.id,i.student_id,'upi',4000,'verified',(select uid from u_admin where n=1),(select uid from u_admin where n=2),now()-interval '5 days' from student_invoices i where i.invoice_no like 'PINV-%';
+insert into notifications(user_id,channel,template,payload,status,read_at) select s.uid,'in_app','homework_new','{"title":"x"}','delivered',case when random()<0.9 then now() end from u_student s, generate_series(1,25);
+insert into leads(name,phone,source,stage) select 'Lead '||g,'+91 8'||lpad(g::text,9,'0'),(array['website','whatsapp','instagram','referral','phone','offline'])[1+g%6]::lead_source,(array['new','contacted','interested','converted','lost'])[1+g%5]::lead_stage from generate_series(1,5000) g;
+insert into quizzes(batch_id,title,duration_minutes,total_marks,is_published,results_release_at) select b.id,'Quiz '||j,30,20,true,now()-interval '1 day' from b, generate_series(1,5) j;
+insert into quiz_attempts(quiz_id,student_id,submitted_at,score) select z.id, bs.student_id, now()-interval '2 days', (random()*20)::numeric(5,2) from quizzes z join batch_students bs on bs.batch_id=z.batch_id where random()<0.7;
+set session_replication_role = origin;
+analyze;
+select 'attendance', count(*) from attendance union all select 'submissions', count(*) from submissions union all select 'notifications', count(*) from notifications union all select 'quiz_attempts', count(*) from quiz_attempts union all select 'students', count(*) from students;
