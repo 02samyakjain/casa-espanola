@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { listCourses } from "@/services/courses";
 import { inr } from "@/lib/utils";
 import { EmptyState } from "@/components/shared/empty-state";
-export const revalidate = 300;   // public data is cached for 5 minutes (ISR)
+export const revalidate = 0;  
 
 export default async function Home() {
   const courses = await listCourses().catch(() => []);
